@@ -9,5 +9,10 @@ window.CONFIG = {
   mostrarFeriados: true,   // feriados nacionais já vêm prontos; o botão "Feriados" liga/desliga na tela
   // Feriados estaduais/municipais ou recessos: "MM-DD" repete todo ano, "AAAA-MM-DD" vale só naquele dia.
   // Exemplo: [{ data: "07-09", nome: "Revolução Constitucionalista" }, { data: "2026-12-24", nome: "Recesso" }]
-  feriadosExtras: []
+  feriadosExtras: [
+    { data: "07-09", nome: "Revolução Constitucionalista" },   // estadual (SP)
+    { data: "06-13", nome: "Santo Antônio (padroeiro)" },      // municipal (Piracicaba)
+    { data: "08-01", nome: "Aniversário de Piracicaba" },      // municipal (Piracicaba)
+    { data: "12-08", nome: "Imaculada Conceição" }             // municipal (Piracicaba), confirmar com a prefeitura
+  ]
 };
