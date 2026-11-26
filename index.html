@@ -66,7 +66,10 @@ select{padding:6px 10px;border:1px solid var(--line);border-radius:8px;backgroun
 .cell{min-height:118px;padding:5px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);
   display:flex;flex-direction:column;gap:3px;min-width:0;cursor:pointer}
 .cell:nth-child(7n){border-right:0}
-.cell.we{background:var(--weekend)}
+.cell.we,.cell.hol{background:var(--weekend)}
+.ch{display:flex;align-items:center;gap:4px;min-width:0}
+.fer{font-size:.7rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.holn{padding:12px 16px;color:var(--muted);border-bottom:1px solid var(--line)}
 .cell.out{background:var(--out);opacity:.6}
 .cell.today{background:var(--today)}
 .cell .n{align-self:flex-start;min-width:26px;height:26px;border-radius:13px;display:grid;place-items:center;
@@ -130,6 +133,8 @@ footer{margin-top:28px;color:var(--muted);font-size:.8rem}
   .chips{display:none}
   .dots{display:flex}
   .cell .n{min-width:24px;height:24px;font-size:.8rem}
+  .fer{display:none}
+  .cell.hol .n{text-decoration:underline dotted;text-underline-offset:3px}
   .dow div{padding:6px 0;font-size:.68rem}
   .row .lbl{min-width:100%}
   .nav .count{margin-left:0;width:100%}
@@ -174,7 +179,30 @@ const daysIn = (y,m) => new Date(y, m+1, 0).getDate();
 
 let DATA, PROJ = {}, PESSOA = {}, EVENTS = [], BYKEY = {};
 const HOJE = iso(new Date());
-const state = { mes: null, projetos: new Set(), pessoa: '', vista: 'calendario', passadas: false };
+const state = { mes: null, projetos: new Set(), pessoa: '', vista: 'calendario', passadas: false, feriados: true };
+
+/* ---------- feriados nacionais (calculados; extras em config.js) ---------- */
+const FER_CACHE = {};
+function pascoa(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
+        h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+        t=h+l-7*m+114;
+  return new Date(y, Math.floor(t/31)-1, (t%31)+1);
+}
+function feriadosDoAno(y){
+  if (FER_CACHE[y]) return FER_CACHE[y];
+  const p = pascoa(y), mv = n => iso(new Date(y, p.getMonth(), p.getDate()+n)), out = {};
+  [['01-01','Confraternização Universal'],['04-21','Tiradentes'],['05-01','Dia do Trabalho'],['09-07','Independência'],
+   ['10-12','N. Sra. Aparecida'],['11-02','Finados'],['11-15','Proclamação da República'],['11-20','Consciência Negra'],
+   ['12-25','Natal']].forEach(([md,n]) => out[`${y}-${md}`] = n);
+  out[mv(-48)] = 'Carnaval'; out[mv(-47)] = 'Carnaval'; out[mv(-2)] = 'Sexta-feira Santa'; out[mv(60)] = 'Corpus Christi';
+  (CFG.feriadosExtras || []).forEach(f => {
+    const s = String(f.data || ''), k = /^\d{2}-\d{2}$/.test(s) ? `${y}-${s}` : s;
+    if (k.startsWith(String(y))) out[k] = f.nome;
+  });
+  return FER_CACHE[y] = out;
+}
+const feriado = k => state.feriados ? feriadosDoAno(+k.slice(0,4))[k] : undefined;
 
 /* ---------- dados ---------- */
 function addMonths(base, i){
@@ -242,6 +270,8 @@ function lerHash(){
   state.pessoa = PESSOA[p.get('pessoa')] ? p.get('pessoa') : '';
   state.vista = p.get('vista') === 'lista' ? 'lista' : 'calendario';
   state.passadas = p.get('passadas') === '1';
+  const fr = p.get('feriados');
+  state.feriados = fr === '0' ? false : fr === '1' ? true : CFG.mostrarFeriados !== false;
 }
 function gravarHash(){
   const p = new URLSearchParams();
@@ -250,6 +280,7 @@ function gravarHash(){
   if (state.pessoa) p.set('pessoa', state.pessoa);
   if (state.vista !== 'calendario') p.set('vista', state.vista);
   if (state.passadas) p.set('passadas', '1');
+  if (state.feriados !== (CFG.mostrarFeriados !== false)) p.set('feriados', state.feriados ? '1' : '0');
   history.replaceState(null, '', '#' + p.toString().replace(/%2C/g, ','));
 }
 
@@ -270,7 +301,7 @@ function itemHTML(ev, {detalhe=false} = {}){
     <div>
       <div class="top">${pillProj(ev)}<span class="tt">${esc(ev.titulo)}</span>${stBadge(ev)}</div>
       ${ev.escopo ? `<div class="sc"><b>Escopo:</b> ${esc(ev.escopo)}</div>` : ''}
-      <div class="tags">${quem(ev)}</div>
+      <div class="tags">${quem(ev)}${feriado(ev.iso) ? `<span class="who">· cai em feriado: ${esc(feriado(ev.iso))}</span>` : ''}</div>
       ${detalhe ? `<dl class="dl"><dt>Data</dt><dd>${DIAS_LONGO[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}</dd>
         ${ev.repete ? `<dt>Recorrência</dt><dd>${FREQ[ev.repete] ?? esc(ev.repete)}</dd>` : ''}
         ${ev.link ? `<dt>Link</dt><dd><a href="${esc(ev.link)}" target="_blank" rel="noopener">${esc(ev.link)}</a></dd>` : ''}</dl>` : ''}
@@ -306,6 +337,7 @@ function controlesHTML(){
       </select>
       ${(state.projetos.size || state.pessoa) ? `<button class="btn link" id="limpar">Limpar filtros</button>` : ''}
       <span class="spacer"></span>
+      <label class="chk" style="margin:0"><input type="checkbox" id="f-fer"${state.feriados?' checked':''}> Feriados</label>
       <div class="seg" role="group" aria-label="Modo de visualização">
         <button data-vista="calendario" aria-pressed="${state.vista==='calendario'}">Calendário</button>
         <button data-vista="lista" aria-pressed="${state.vista==='lista'}">Lista</button>
@@ -327,7 +359,8 @@ function calendarioHTML(evs){
   for (let i = 0; i < semanas*7; i++){
     const d = new Date(y, m, 1 - offset + i), k = iso(d);
     const lista = porDia[k] || [];
-    const cls = ['cell', d.getMonth()!==m && 'out', (d.getDay()===0||d.getDay()===6) && 'we', k===HOJE && 'today'].filter(Boolean).join(' ');
+    const fer = feriado(k);
+    const cls = ['cell', d.getMonth()!==m && 'out', (d.getDay()===0||d.getDay()===6) && 'we', fer && 'hol', k===HOJE && 'today'].filter(Boolean).join(' ');
     const MAX = 3;
     const chips = lista.slice(0,MAX).map(ev => {
       const tip = `${ev.titulo}\n${ev.escopo ? 'Escopo: '+ev.escopo+'\n' : ''}Responsáveis: ${ev.responsaveis.map(nomePessoa).join(', ') || '—'}`;
@@ -336,7 +369,7 @@ function calendarioHTML(evs){
     }).join('');
     const mais = lista.length > MAX ? `<button class="more" data-dia="${k}">+${lista.length-MAX} mais</button>` : '';
     const dots = lista.map(ev => `<i style="--c:${esc(corDe(ev))}"></i>`).join('');
-    cells += `<div class="${cls}" data-dia="${k}"><button class="n" data-dia="${k}" aria-label="${d.getDate()} de ${MESES[d.getMonth()]}${lista.length ? ', '+lista.length+' entrega(s)' : ''}">${d.getDate()}</button>
+    cells += `<div class="${cls}" data-dia="${k}"><div class="ch"><button class="n" data-dia="${k}" aria-label="${d.getDate()} de ${MESES[d.getMonth()]}${fer ? ', feriado: '+esc(fer) : ''}${lista.length ? ', '+lista.length+' entrega(s)' : ''}">${d.getDate()}</button>${fer ? `<span class="fer" title="${esc(fer)}">${esc(fer)}</span>` : ''}</div>
       <div class="chips">${chips}${mais}</div><div class="dots">${dots}</div></div>`;
   }
   return `<div class="panel cal"><div class="dow">${dow}</div><div class="grid">${cells}</div></div>`;
@@ -373,9 +406,10 @@ function render(){
 
 /* ---------- diálogo ---------- */
 const dlg = document.getElementById('dlg');
-function abrirDialogo(titulo, evs){
+function abrirDialogo(titulo, evs, fer){
   document.getElementById('dlg-t').textContent = titulo;
-  document.getElementById('dlg-b').innerHTML = evs.map(e => itemHTML(e, {detalhe:true})).join('');
+  document.getElementById('dlg-b').innerHTML = (fer ? `<div class="holn">Feriado: <b>${esc(fer)}</b></div>` : '') +
+    (evs.length ? evs.map(e => itemHTML(e, {detalhe:true})).join('') : `<div class="empty">Sem entregas neste dia.</div>`);
   if (!dlg.open) dlg.showModal();
 }
 document.getElementById('dlg-x').onclick = () => dlg.close();
@@ -402,11 +436,13 @@ document.addEventListener('click', e => {
   const dia = t.closest('[data-dia]');
   if (dia){
     const k = dia.dataset.dia, lista = filtrados().filter(x => x.iso === k);
-    if (lista.length){ const d = parse(k); abrirDialogo(`${DIAS_LONGO[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]}`, lista); }
+    const fer = feriado(k);
+    if (lista.length || fer){ const d = parse(k); abrirDialogo(`${DIAS_LONGO[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]}`, lista, fer); }
   }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'f-pessoa'){ state.pessoa = e.target.value; render(); }
+  if (e.target.id === 'f-fer'){ state.feriados = e.target.checked; render(); }
   if (e.target.id === 'passadas'){ state.passadas = e.target.checked; render(); }
 });
 document.addEventListener('keydown', e => {
@@ -415,7 +451,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', () => { if (DATA){ lerHash(); render(); } });
 
 /* ---------- leitura da planilha (Google Planilhas publicada como CSV) ---------- */
-const CFG = Object.assign({ titulo:'Cronograma de Entregas', subtitulo:'', semanaComecaNa:0, planilhaCsv:'' }, window.CONFIG || {});
+const CFG = Object.assign({ titulo:'Cronograma de Entregas', subtitulo:'', semanaComecaNa:0, planilhaCsv:'', mostrarFeriados:true, feriadosExtras:[] }, window.CONFIG || {});
 const PALETA = ['#2f6fdb','#1b8a5a','#d9822b','#8a4fd1','#c8456b','#0f9fb5','#9a7b0a','#6b7280'];
 let AVISOS = [];
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();

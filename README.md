@@ -48,6 +48,18 @@ Se alguma linha tiver problema (ex.: data inválida), o site avisa no topo e ign
 
 Atualize só a planilha. O site mostra as mudanças em poucos minutos (o Google atualiza o CSV publicado a cada ~5 min). Não precisa mexer no GitHub.
 
+## Feriados
+
+Os feriados nacionais aparecem no calendário (nome em cinza e dia sombreado), incluindo os móveis: Carnaval, Sexta-feira Santa e Corpus Christi, calculados para qualquer ano. O botão **Feriados** liga e desliga na tela. Se uma entrega cair num feriado, o detalhe avisa.
+
+Para incluir feriado estadual, municipal ou recesso, edite `feriadosExtras` em `config.js`:
+```js
+feriadosExtras: [
+  { data: "07-09", nome: "Revolução Constitucionalista" },  // MM-DD: repete todo ano
+  { data: "2026-12-24", nome: "Recesso" }                   // AAAA-MM-DD: só naquele dia
+]
+```
+
 ## Notificações por e-mail (opcional)
 
 O arquivo `notificacoes.gs` faz a planilha avisar cada pessoa por e-mail:
